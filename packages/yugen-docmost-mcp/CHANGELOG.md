@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.1.3](https://github.com/YugenLabsTI/shrd-docmost-mcp/compare/yugen-docmost-mcp-v0.1.2...yugen-docmost-mcp-v0.1.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **mcp:** require docmost-client 0.1.2 or later ([5071b06](https://github.com/YugenLabsTI/shrd-docmost-mcp/commit/5071b06802b81e17894f1e9059054aab32362e63))
+* **mcp:** require docmost-client 0.1.2 or later ([6b196ec](https://github.com/YugenLabsTI/shrd-docmost-mcp/commit/6b196ec2bf20cf9c1b2febd9239ddc983c51e481)), closes [#73](https://github.com/YugenLabsTI/shrd-docmost-mcp/issues/73)
+
 ## [0.1.2](https://github.com/YugenLabsTI/shrd-docmost-mcp/compare/yugen-docmost-mcp-v0.1.1...yugen-docmost-mcp-v0.1.2) (2026-11-18)
 
 
