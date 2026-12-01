@@ -26,14 +26,14 @@ TYPES = (
     "style",
     "test",
 )
-CONVENTIONAL = re.compile(rf"^(?:{'|'.join(TYPES)})(?:\([a-z0-9._/-]+\))?!?: \S")
-# The title GitHub's "Revert" button gives a pull request; release-please reads it as a
-# revert of the quoted commit.
-GITHUB_REVERT = re.compile(r'^Revert ".+"$')
+# One line only. GitHub's "Revert" button title (Revert "...") does not match: release-please
+# cannot parse it and drops the commit, so a revert is titled `revert: ...`.
+CONVENTIONAL = re.compile(rf"(?:{'|'.join(TYPES)})(?:\([a-z0-9._/-]+\))?!?: \S[^\r\n]*")
 HOW_TO_TITLE = (
     "Write the title as a Conventional Commit, for example:\n"
     "  fix(client): retry a read after a rate limit\n"
     "  feat(mcp)!: rename the search tool   (! marks a breaking change)\n"
+    '  revert: feat(mcp): add a page history tool   (not GitHub\'s Revert "...")\n'
     f"Types: {', '.join(TYPES)}. The title becomes the changelog entry; see "
     "CONTRIBUTING.md. Edit the title and this check runs again."
 )
@@ -41,7 +41,7 @@ HOW_TO_TITLE = (
 
 def check(title: str) -> tuple[bool, str]:
     """Whether the title is a Conventional Commit, and the reason to show."""
-    if CONVENTIONAL.match(title) or GITHUB_REVERT.match(title):
+    if CONVENTIONAL.fullmatch(title):
         return True, f"Title: {title}"
     return False, f"The pull request title is not a Conventional Commit: {title!r}\n{HOW_TO_TITLE}"
 

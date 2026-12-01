@@ -415,17 +415,20 @@ anyway, every later release job fails until that is resolved:
   `autorelease: tagged`. Tags pushed by hand start no workflow: start Publish with the
   new tags (see below).
 
-| Commit | Before 1.0 | From 1.0 |
-|--------|------------|----------|
+Pull requests are squash-merged, so each one reaches `main` as a single commit: its title,
+with an empty body (see [CONTRIBUTING.md](CONTRIBUTING.md#commits-and-pull-request-titles)).
+
+| Pull request title | Before 1.0 | From 1.0 |
+|--------------------|------------|----------|
 | `fix:` | patch | patch |
 | `feat:` | patch | minor |
-| `feat!:` or a `BREAKING CHANGE:` footer | minor | major |
+| `feat!:`, or a `BREAKING CHANGE:` footer in a `BEGIN_COMMIT_OVERRIDE` block | minor | major |
 
-A commit counts for a package only when it changes files in that package's directory (an
-empty commit counts for both). `perf:`, `revert:`, `deps:` and `docs:` count as patches;
-`chore:`, `ci:`, `test:`, `refactor:`, `build:` and `style:` never start a release. When
-the server needs a wider `docmost-client` range, change it in a `fix:` or `deps:` commit,
-so the server is released with the new range.
+A pull request counts for a package only when it changes files in that package's
+directory. `perf:`, `revert:`, `deps:` and `docs:` count as patches; `chore:`, `ci:`,
+`test:`, `refactor:`, `build:` and `style:` never start a release. When the server needs a
+wider `docmost-client` range, change it in a `fix:` or `deps:` pull request, so the server
+is released with the new range.
 
 **Why 0.x.** Under [Semantic Versioning](https://semver.org/), 0.x is initial
 development and the public API may still change. Both packages depend on Docmost's
@@ -438,9 +441,9 @@ internal API, so 1.0 waits until:
 - at least two Docmost versions are in the [compatibility](#compatibility) matrix;
 - a deprecation policy is written down.
 
-A commit with a `Release-As: 1.0.0` footer starts 1.0 for the packages it changes (an
-empty commit starts it for both); the MCP's `docmost-client` range then becomes
-`>=1.0,<2`.
+A pull request whose description has a `BEGIN_COMMIT_OVERRIDE` block with a
+`Release-As: 1.0.0` footer starts 1.0 for the packages it changes; the MCP's
+`docmost-client` range then becomes `>=1.0,<2`.
 
 **Maintainers.** release-please opens the release pull request and creates the tags with
 a GitHub App's token, so the pull request runs CI like any other (pull requests opened
@@ -452,8 +455,8 @@ the repository environment `release`, limited to `main`. Limit the environment t
 before storing the key: GitHub creates a missing environment on first use with no branch
 limit. Without the variable and the secret the release job fails, and nothing is
 released. Wait for the release pull request's CI to pass before
-merging. A ruleset on `main` requires a pull request whose lint, test, audit, build and
-`issue` checks pass, allows squash merges only (the squash commit is the pull request
+merging. A ruleset on `main` requires a pull request whose lint, test, audit, build,
+`issue` and `title` checks pass, allows squash merges only (the squash commit is the pull request
 title with an empty body, so each pull request is one changelog entry; the
 [PR title](.github/workflows/pr-title.yml) `title` check requires a Conventional Commit
 title), and forbids force pushes and deleting the branch. The `issue` check

@@ -1,6 +1,7 @@
 """The pull request title check accepts Conventional Commits only."""
 
 import importlib.util
+import re
 from pathlib import Path
 
 import pytest
@@ -25,7 +26,7 @@ _spec.loader.exec_module(check_pr_title)
         "build(deps): bump redis from 8 to 8 in /dev/docmost",
         "chore: release main",
         "ci(release): keep the README install pin in sync",
-        'Revert "feat(mcp): add a page history tool"',
+        "revert: feat(mcp): add a page history tool",
     ],
 )
 def test_conventional_titles_pass(
@@ -50,6 +51,11 @@ def test_conventional_titles_pass(
         "Feat: add a tool",
         "wip",
         "Revert feat(mcp): add a page history tool",
+        # GitHub's Revert button title: release-please cannot parse it and drops the commit.
+        'Revert "feat(mcp): add a page history tool"',
+        # A footer smuggled into the title would not reach the changelog either.
+        "fix: x\n\nRelease-As: 9.0.0",
+        "fix: x\nsecond line",
     ],
 )
 def test_other_titles_fail_with_how_to_fix_them(
@@ -80,9 +86,11 @@ def test_a_missing_title_fails(
     assert check_pr_title.main() == 1
 
 
-def test_every_type_contributing_lists_is_accepted() -> None:
+def test_the_types_are_the_ones_contributing_lists() -> None:
     contributing = (Path(__file__).resolve().parent.parent / "CONTRIBUTING.md").read_text()
+    table = contributing.split("| Type | Releases |", 1)[1].split("\n\n", 1)[0]
+    listed = set(re.findall(r"`([a-z]+)!?:`", table))
 
+    assert listed == set(check_pr_title.TYPES)
     for kind in check_pr_title.TYPES:
-        assert f"`{kind}" in contributing, kind
         assert check_pr_title.check(f"{kind}: something")[0]
