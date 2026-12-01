@@ -22,6 +22,10 @@
           "type": "toml",
           "path": "/uv.lock",
           "jsonpath": "$.package[?(@.name.value=='yugen-docmost-mcp')].version"
+        },
+        {
+          "type": "generic",
+          "path": "/README.md"
         }
       ]
     }

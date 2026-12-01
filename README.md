@@ -20,12 +20,13 @@ internal API the Docmost web app uses, with read-only access by default.
    `DOCMOST_ALLOWED_SPACES`.
 2. Configure your MCP host to run the server with that account:
 
+   <!-- x-release-please-start-version -->
    ```json
    {
      "mcpServers": {
        "docmost": {
          "command": "uvx",
-         "args": ["yugen-docmost-mcp@0.1.1"],
+         "args": ["yugen-docmost-mcp@0.1.2"],
          "env": {
            "DOCMOST_BASE_URL": "https://wiki.example.com",
            "DOCMOST_EMAIL": "agent@example.com",
@@ -36,10 +37,12 @@ internal API the Docmost web app uses, with read-only access by default.
      }
    }
    ```
+   <!-- x-release-please-end -->
 
-   `uvx` installs the server from PyPI, pinned to one version (use the latest one on
-   [PyPI](https://pypi.org/project/yugen-docmost-mcp/)); to upgrade, change the
-   version (see [Releases and versioning](#releases-and-versioning)). The client alone is
+   `uvx` installs the server from PyPI, pinned to one version (the example shows the
+   latest release on [PyPI](https://pypi.org/project/yugen-docmost-mcp/) and is updated
+   with each release); to upgrade, change the version (see
+   [Releases and versioning](#releases-and-versioning)). The client alone is
    `pip install docmost-client`. To run your own checkout instead:
    `"command": "uv", "args": ["run", "--directory", "/path/to/shrd-docmost-mcp", "yugen-docmost-mcp"]`.
 3. Ask the agent to search the wiki. Writes stay disabled until you set
@@ -365,8 +368,9 @@ Both packages are versioned and released independently, from CI, with
 [release-please](https://github.com/googleapis/release-please):
 
 1. Every push to `main` whose checks all pass updates one release pull request. It bumps
-   the version of each package that changed (in its `pyproject.toml` and in `uv.lock`)
-   and adds the commits to that package's `CHANGELOG.md`.
+   the version of each package that changed (in its `pyproject.toml` and in `uv.lock`;
+   for the server, also the install example in this README) and adds the commits to that
+   package's `CHANGELOG.md`.
 2. Merging the release pull request tags each bumped package, as
    `docmost-client-vX.Y.Z` or `yugen-docmost-mcp-vX.Y.Z`, and publishes a GitHub release
    with its notes.
