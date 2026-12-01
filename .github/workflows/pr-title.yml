@@ -1,0 +1,38 @@
+name: PR title
+
+# Pull requests are squash-merged and the squash commit is the pull request title, so the
+# title must be a Conventional Commit: it is the changelog entry and decides the next
+# version (see CONTRIBUTING.md).
+#
+# pull_request_target runs this workflow and the script from the default branch, so a
+# pull request cannot rewrite the check that judges it. It never checks out or runs the pull
+# request's code, and the title only reaches the script as data.
+
+on:
+  # zizmor: ignore[dangerous-triggers] base-branch code only; the PR title is read as data
+  pull_request_target:
+    types: [opened, edited, reopened, synchronize]
+
+permissions: {}
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    name: title
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # The event's default ref: the default branch's latest commit, the same commit this
+      # workflow file comes from. Never the pull request's head.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check the pull request title
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: python3 -I .github/scripts/check_pr_title.py

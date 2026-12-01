@@ -453,7 +453,10 @@ before storing the key: GitHub creates a missing environment on first use with n
 limit. Without the variable and the secret the release job fails, and nothing is
 released. Wait for the release pull request's CI to pass before
 merging. A ruleset on `main` requires a pull request whose lint, test, audit, build and
-`issue` checks pass, and forbids force pushes and deleting the branch. The `issue` check
+`issue` checks pass, allows squash merges only (the squash commit is the pull request
+title with an empty body, so each pull request is one changelog entry; the
+[PR title](.github/workflows/pr-title.yml) `title` check requires a Conventional Commit
+title), and forbids force pushes and deleting the branch. The `issue` check
 ([Issue link](.github/workflows/issue-link.yml)) needs a linked issue labelled
 `status:approved` (see [CONTRIBUTING.md](CONTRIBUTING.md#issues-first)); it passes the
 release App's and Dependabot's pull requests without one. The exempt accounts are listed
