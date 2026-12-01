@@ -60,21 +60,37 @@ uv run python dev/docmost/record_fixtures.py         # re-record the fixtures
 
 ## Commits and pull request titles
 
-Commits follow [Conventional Commits](https://www.conventionalcommits.org/). They decide
-the next version of each package (see
+Pull request titles and commits follow
+[Conventional Commits](https://www.conventionalcommits.org/). The titles decide the next
+version of each package (see
 [Releases and versioning](README.md#releases-and-versioning)):
 
 | Type | Releases |
 |------|----------|
 | `fix:`, `perf:`, `deps:`, `docs:`, `revert:` | a patch of the packages whose files changed |
 | `feat:` | a patch before 1.0, a minor from 1.0 |
-| `feat!:` or a `BREAKING CHANGE:` footer | a minor before 1.0, a major from 1.0 |
+| `feat!:`, or a `BREAKING CHANGE:` footer in a `BEGIN_COMMIT_OVERRIDE` block | a minor before 1.0, a major from 1.0 |
 | `chore:`, `ci:`, `test:`, `refactor:`, `build:`, `style:` | nothing |
 
-Pull requests are merged with a merge commit, so every commit of the branch reaches
-`main` and the changelog: keep each commit a working unit with its tests and docs, and
-give it a clear message. Do not add release commits or edit `CHANGELOG.md`; the release
-pull request does that.
+Pull requests are squash-merged: the commit that reaches `main` is the pull request
+title, with an empty body, so **the title is the changelog entry** and decides the
+version. The `title` check fails a pull request whose title is not a Conventional Commit;
+mark a breaking change with `!` (`feat(mcp)!: ...`), since a `BREAKING CHANGE:` footer in
+a branch commit does not reach `main`. Inside the branch, keep each commit a working unit
+with its tests and docs and a clear message: reviewers read them, but they do not reach
+the changelog, so a fix to something the same pull request added does not show up as a
+fix in the release notes. When one pull request really holds several changes users
+should read about, or needs a footer such as `BREAKING CHANGE:` or `Release-As:`, list
+them in its description (release-please reads this block instead of the title):
+
+```text
+BEGIN_COMMIT_OVERRIDE
+feat(mcp): add a page history tool
+fix(mcp): show deleted authors in page history
+END_COMMIT_OVERRIDE
+```
+
+Do not add release commits or edit `CHANGELOG.md`; the release pull request does that.
 
 ## Changing behavior
 

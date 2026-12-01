@@ -1,4 +1,4 @@
-<!-- The title is a Conventional Commit (fix:, feat:, docs:, ci: ...): it decides the next version. See CONTRIBUTING.md. -->
+<!-- The title is a Conventional Commit (fix:, feat:, docs:, ci: ...; ! for a breaking change). The pull request is squash-merged with the title as its commit, so the title is the changelog entry and decides the next version. For several entries, or a Release-As/BREAKING CHANGE footer, add a BEGIN_COMMIT_OVERRIDE block to this description. See CONTRIBUTING.md. -->
 
 Closes #
 
