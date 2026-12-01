@@ -30,7 +30,9 @@ from yugen_docmost_mcp.errors import (
     AuditUnavailableError,
     ConfirmationDeclinedError,
     ConfirmationUnavailableError,
+    LossyReplaceError,
 )
+from yugen_docmost_mcp.markdown_loss import markdown_losses
 from yugen_docmost_mcp.ports import WikiCommenter, WikiMover, WikiReader, WikiWriter
 from yugen_docmost_mcp.prompts import BUILTIN_PROMPTS, PromptSpec, register_prompts
 from yugen_docmost_mcp.resources import register_resources
@@ -126,6 +128,10 @@ _NO_COMMENT_HINT = (
     "Comments: `list_comments` reads a page's discussion; this server cannot add comments."
 )
 _CONFIRM_HINT = " A `replace` asks the user to confirm first; if they decline, nothing is written."
+_LOSSY_HINT = (
+    " A markdown `replace` of a page with content markdown cannot keep (see Formats) is "
+    "refused with `LOSSY_REPLACE` unless the user confirms the loss."
+)
 _MOVE_HINT = (
     " To reorganize, `move_page` moves a page under another parent (or to the space root) "
     "within its space; it also requires the `updated_at` you read."
@@ -186,7 +192,7 @@ def build_server(
     """
     write_hint = _READ_ONLY_HINT
     if writer is not None:
-        write_hint = _WRITE_HINT + (_CONFIRM_HINT if confirm_replace else "")
+        write_hint = _WRITE_HINT + (_CONFIRM_HINT if confirm_replace else "") + _LOSSY_HINT
         write_hint += _MOVE_HINT if mover is not None else ""
     instructions = INSTRUCTIONS.format(
         write_hint=write_hint,
@@ -496,11 +502,21 @@ class ReplaceConfirmation(BaseModel):
     confirm: bool = Field(default=False, description="Replace the whole page content")
 
 
-Need = Literal["not_needed", "unavailable", "ask"]
+class ReplaceCheck(BaseModel):
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    status: Literal["not_needed", "unavailable", "ask", "refused"]
+    # What a markdown replace would lose (markdown_losses); empty for other replaces.
+    losses: list[str] = Field(default_factory=list[str])
+    error: DocmostError | None = None
 
 
 class ConfirmationGate(BaseModel):
-    status: Literal["not_needed", "unavailable", "accepted", "declined"]
+    model_config = ConfigDict(arbitrary_types_allowed=True)
+
+    status: Literal["not_needed", "unavailable", "refused", "accepted", "declined"]
+    losses: list[str] = Field(default_factory=list[str])
+    error: DocmostError | None = None
 
 
 _ELICITATION = ClientCapabilities(elicitation=ElicitationCapability())
@@ -508,29 +524,55 @@ _NOT_NEEDED = ConfirmationGate(status="not_needed")
 
 
 def _confirmation_resolvers(
-    confirm_replace: bool,
+    reader: WikiReader, confirm_replace: bool
 ) -> Callable[..., ConfirmationGate]:
     """Resolver chain asking the user before a replace (elicitation).
 
+    ``check`` decides whether to ask. For a markdown replace it first reads the page as
+    json, because markdown cannot keep some content (tabs, mentions, diagrams...): the
+    question then lists what would be lost, and when no question can be asked the replace
+    is refused. If that read fails, the replace reports its typed error and writes nothing.
     ``ask`` only produces a question when one is needed and the host can show it;
     ``decide`` turns every outcome (accept, decline, cancel, not asked) into a gate status,
     so the tool always reports a typed result instead of an aborted call.
     """
 
-    def need(operation: str | None, content: str, ctx: Context) -> Need:
+    async def check(
+        page_id: str, operation: str | None, content: str, format: Format, ctx: Context
+    ) -> ReplaceCheck:
         # Without content there is nothing to replace: the client rejects the call anyway.
-        if not confirm_replace or operation != "replace" or not content:
-            return "not_needed"
-        return "ask" if ctx.session.check_client_capability(_ELICITATION) else "unavailable"
+        if operation != "replace" or not content:
+            return ReplaceCheck(status="not_needed")
+        losses: list[str] = []
+        if format == "markdown":
+            try:
+                page = await reader.get_page(page_id, format="json")
+            except DocmostError as exc:
+                return ReplaceCheck(status="refused", error=exc)
+            losses = markdown_losses(page.content)
+        can_ask = ctx.session.check_client_capability(_ELICITATION)
+        if losses and not (confirm_replace and can_ask):
+            return ReplaceCheck(status="refused", error=_lossy_replace(losses))
+        if not confirm_replace:
+            return ReplaceCheck(status="not_needed")
+        return ReplaceCheck(status="ask" if can_ask else "unavailable", losses=losses)
 
     def ask(
-        page_id: str, operation: str | None, content: str, ctx: Context
+        page_id: str, state: Annotated[ReplaceCheck, Resolve(check)]
     ) -> Elicit[ReplaceConfirmation] | AcceptedElicitation[ReplaceConfirmation]:
-        if need(operation, content, ctx) != "ask":
-            # Placeholder only: no question was asked. `decide` recomputes `need` and
-            # ignores this value unless the status is "ask", so it never counts as a
-            # user confirmation.
+        if state.status != "ask":
+            # Placeholder only: no question was asked. `decide` ignores this value unless
+            # the status is "ask", so it never counts as a user confirmation.
             return AcceptedElicitation(data=ReplaceConfirmation(confirm=True))
+        if state.losses:
+            return Elicit(
+                f"Replace the entire content of Docmost page {_quoted(page_id)} with "
+                "markdown? Everything currently on the page is deleted, including recent "
+                f"edits by other people, and markdown cannot keep its {', '.join(state.losses)}"
+                ": they would be lost. To keep them, decline and ask for the page to be "
+                "read as html and replaced with html.",
+                ReplaceConfirmation,
+            )
         return Elicit(
             f"Replace the entire content of Docmost page {_quoted(page_id)}? Everything "
             "currently on "
@@ -539,18 +581,23 @@ def _confirmation_resolvers(
         )
 
     def decide(
-        operation: str | None,
-        content: str,
-        ctx: Context,
+        state: Annotated[ReplaceCheck, Resolve(check)],
         answer: Annotated[ElicitationResult[ReplaceConfirmation], Resolve(ask)],
     ) -> ConfirmationGate:
-        status = need(operation, content, ctx)
-        if status != "ask":
-            return ConfirmationGate(status=status)
+        if state.status != "ask":
+            return ConfirmationGate(status=state.status, error=state.error)
         confirmed = isinstance(answer, AcceptedElicitation) and answer.data.confirm
-        return ConfirmationGate(status="accepted" if confirmed else "declined")
+        return ConfirmationGate(status="accepted" if confirmed else "declined", losses=state.losses)
 
     return decide
+
+
+def _lossy_replace(losses: Sequence[str]) -> LossyReplaceError:
+    return LossyReplaceError(
+        f"The page has content that markdown cannot keep ({', '.join(losses)}); a markdown "
+        "replace would lose it, so nothing was changed. Read the page with get_page as "
+        "html and replace it with the edited html instead."
+    )
 
 
 def _quoted(value: str, limit: int = 60) -> str:
@@ -758,7 +805,7 @@ def _register_write_tools(
     gate: ToolGuard,
     confirm_replace: bool,
 ) -> None:
-    decide = _confirmation_resolvers(confirm_replace)
+    decide = _confirmation_resolvers(reader, confirm_replace)
     decide_section = _section_resolvers(reader, confirm_replace)
 
     async def edit_section(
@@ -846,6 +893,8 @@ def _register_write_tools(
         # Python's ordering of parameters with defaults.
         confirmation: Annotated[ConfirmationGate, Resolve(decide)] = _NOT_NEEDED,
     ) -> PageContent:
+        if confirmation.error is not None:
+            raise confirmation.error
         if confirmation.status == "unavailable":
             raise ConfirmationUnavailableError(
                 "A replace needs the user's confirmation, but this MCP host cannot ask for "
@@ -853,8 +902,14 @@ def _register_write_tools(
                 "DOCMOST_CONFIRM_REPLACE=0."
             )
         if confirmation.status == "declined":
+            hint = (
+                f" Markdown would have lost the page's {', '.join(confirmation.losses)}: to "
+                "keep them, read the page as html and replace it with html."
+                if confirmation.losses
+                else ""
+            )
             raise ConfirmationDeclinedError(
-                "The user did not confirm the replace; nothing was changed."
+                "The user did not confirm the replace; nothing was changed." + hint
             )
         page = await writer.update_page(
             page_id,
@@ -924,10 +979,13 @@ def _register_write_tools(
             "rich content, read it as html and send edited html; markdown would drop "
             "comments, mentions, colors and diagrams. Content may keep mentions already on "
             "the page but not add new ones (they notify people). A replace may ask the user "
-            "to confirm first. Returns the page as stored. "
+            "to confirm first. A markdown replace of a page with content markdown cannot "
+            "keep (tabs, mentions, diagrams, comment anchors, colors...) is refused with "
+            "LOSSY_REPLACE unless the user confirms the loss. Returns the page as stored. "
             + _ERRORS
             + "STALE_PAGE (retryable after re-reading), CONFIRMATION_DECLINED, "
-            "CONFIRMATION_UNAVAILABLE, READ_ONLY, FORBIDDEN (locked or not "
+            "CONFIRMATION_UNAVAILABLE, LOSSY_REPLACE (read as html, replace with html), "
+            "READ_ONLY, FORBIDDEN (locked or not "
             "editable), NOT_FOUND, SPACE_NOT_ALLOWED, INVALID_INPUT, AUTH_FAILED, "
             "RATE_LIMITED, UPSTREAM_ERROR, UNSUPPORTED_VERSION."
         ),

@@ -75,6 +75,7 @@ class FakeWiki:
         self.fail_with: Exception | None = None
         self.outline_updated_at = UPDATED_AT
         self.server_time: datetime | None = None
+        self.json_document: dict[str, Any] = {"type": "doc", "content": []}
         self.compatibility: CompatibilityReport | Exception = CompatibilityReport(
             status="supported", docmost_version="0.96.0", supported_versions=("0.96.0",)
         )
@@ -117,7 +118,7 @@ class FakeWiki:
 
     async def get_page(self, page_id: str, *, format: ContentFormat) -> Page:
         self._record("get_page", page_id=page_id, format=format)
-        content: Any = {"type": "doc", "content": []} if format == "json" else "# Runbook\n"
+        content: Any = self.json_document if format == "json" else "# Runbook\n"
         return make_page(format, content)
 
     async def list_children(
@@ -791,6 +792,215 @@ async def test_unconfirmed_replace_fails_closed(wiki: FakeWiki, answer: Any) -> 
 
     assert result.structured_content["error"]["code"] == "CONFIRMATION_DECLINED"
     assert not any(name == "update_page" for name, _ in wiki.calls)
+
+
+# --- markdown replaces that would lose content -------------------------------------
+
+USUAL_QUESTION = (
+    'Replace the entire content of Docmost page "p1"? Everything currently on the page is '
+    "deleted, including recent edits by other people."
+)
+
+
+def _block(kind: str, *content: dict[str, Any], **attrs: Any) -> dict[str, Any]:
+    node: dict[str, Any] = {"type": kind, "content": list(content)}
+    return node | {"attrs": attrs} if attrs else node
+
+
+def _text(value: str) -> dict[str, Any]:
+    return {"type": "text", "text": value}
+
+
+# Shaped like Docmost 0.97.0's format: json: a tabs block and a paragraph with a mention.
+RICH_DOCUMENT = _block(
+    "doc",
+    _block("heading", _text("Install"), id="h1", level=2, indent=0, textAlign=None),
+    _block(
+        "tabs",
+        _block(
+            "tab",
+            _block("tabLabel", _text("Windows")),
+            _block("tabPanel", _block("paragraph", _text("Run setup.exe"), id="p1", indent=0)),
+            id="tab-windows",
+        ),
+    ),
+    _block(
+        "paragraph",
+        _text("Ask "),
+        {"type": "mention", "attrs": {"id": "m1", "label": "Ana", "entityType": "user"}},
+        id="p2",
+        indent=0,
+    ),
+)
+PLAIN_DOCUMENT = _block(
+    "doc",
+    _block("heading", _text("Runbook"), id="h1", level=1, indent=0, textAlign=None),
+    _block("paragraph", _text("Restart the worker pool."), id="p1", indent=0, textAlign=None),
+)
+
+
+def _reads(wiki: FakeWiki) -> list[dict[str, Any]]:
+    return [kwargs for name, kwargs in wiki.calls if name == "get_page"]
+
+
+def _writes(wiki: FakeWiki) -> list[dict[str, Any]]:
+    return [kwargs for name, kwargs in wiki.calls if name == "update_page"]
+
+
+async def test_a_lossy_markdown_replace_asks_with_what_would_be_lost(
+    wiki: FakeWiki, accept: Asker
+) -> None:
+    wiki.json_document = RICH_DOCUMENT
+
+    result = await _replace(build_server(wiki, writer=wiki), accept)
+
+    assert result.is_error is False
+    # The check runs again when the answer arrives (input_required rounds): same read.
+    reads = _reads(wiki)
+    assert reads
+    assert all(read == {"page_id": "p1", "format": "json"} for read in reads)
+    assert len(accept.asked) == 1
+    question = accept.asked[0]
+    assert '"p1"' in question
+    assert "tabs, mentions" in question
+    assert "html" in question
+    assert [write["format"] for write in _writes(wiki)] == ["markdown"]
+
+
+async def test_a_declined_lossy_replace_writes_nothing(wiki: FakeWiki) -> None:
+    wiki.json_document = RICH_DOCUMENT
+
+    result = await _replace(build_server(wiki, writer=wiki), decline)
+
+    error = result.structured_content["error"]
+    assert error["code"] == "CONFIRMATION_DECLINED"
+    assert "html" in error["message"]
+    assert _writes(wiki) == []
+
+
+@pytest.mark.parametrize(
+    ("confirm_replace", "host_can_ask"), [(False, True), (False, False), (True, False)]
+)
+async def test_a_lossy_replace_that_cannot_be_confirmed_is_refused(
+    wiki: FakeWiki, accept: Asker, confirm_replace: bool, host_can_ask: bool
+) -> None:
+    wiki.json_document = RICH_DOCUMENT
+    server = build_server(wiki, writer=wiki, confirm_replace=confirm_replace)
+
+    result = await _replace(server, accept if host_can_ask else None)
+
+    error = result.structured_content["error"]
+    assert error["code"] == "LOSSY_REPLACE"
+    assert error["retryable"] is False
+    assert "tabs, mentions" in error["message"]
+    assert "html" in error["message"]
+    assert accept.asked == []
+    assert _writes(wiki) == []
+
+
+async def test_callers_cannot_supply_the_confirmation(wiki: FakeWiki) -> None:
+    wiki.json_document = RICH_DOCUMENT
+    server = build_server(wiki, writer=wiki, confirm_replace=False)
+
+    async with Client(server) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        result = await client.call_tool(
+            "update_page", REPLACE | {"confirmation": {"status": "accepted"}}
+        )
+
+    assert "confirmation" not in tools["update_page"].input_schema["properties"]
+    assert result.structured_content["error"]["code"] == "LOSSY_REPLACE"
+    assert _writes(wiki) == []
+
+
+@pytest.mark.parametrize("confirm_replace", [True, False])
+async def test_a_markdown_replace_without_losses_keeps_today_s_flow(
+    wiki: FakeWiki, accept: Asker, confirm_replace: bool
+) -> None:
+    wiki.json_document = PLAIN_DOCUMENT
+    server = build_server(wiki, writer=wiki, confirm_replace=confirm_replace)
+
+    result = await _replace(server, accept)
+
+    assert result.is_error is False
+    assert accept.asked == ([USUAL_QUESTION] if confirm_replace else [])
+    assert len(_writes(wiki)) == 1
+
+
+@pytest.mark.parametrize(
+    ("fmt", "content"),
+    [("html", "<p>New body</p>"), ("json", json.dumps(PLAIN_DOCUMENT))],
+)
+@pytest.mark.parametrize("confirm_replace", [True, False])
+async def test_html_and_json_replaces_of_a_rich_page_are_unchanged(
+    wiki: FakeWiki, accept: Asker, fmt: str, content: str, confirm_replace: bool
+) -> None:
+    wiki.json_document = RICH_DOCUMENT
+    server = build_server(wiki, writer=wiki, confirm_replace=confirm_replace)
+
+    async with Client(server, elicitation_callback=accept) as client:
+        result = await client.call_tool(
+            "update_page", REPLACE | {"format": fmt, "content": content}
+        )
+
+    assert result.is_error is False
+    assert accept.asked == ([USUAL_QUESTION] if confirm_replace else [])
+    assert _reads(wiki) == []
+    assert [write["format"] for write in _writes(wiki)] == [fmt]
+
+
+@pytest.mark.parametrize("operation", ["append", "prepend"])
+async def test_append_and_prepend_on_a_rich_page_never_read_or_ask(
+    wiki: FakeWiki, accept: Asker, operation: str
+) -> None:
+    wiki.json_document = RICH_DOCUMENT
+
+    async with Client(build_server(wiki, writer=wiki), elicitation_callback=accept) as client:
+        result = await client.call_tool("update_page", REPLACE | {"operation": operation})
+
+    assert result.is_error is False
+    assert accept.asked == []
+    assert _reads(wiki) == []
+    assert [write["operation"] for write in _writes(wiki)] == [operation]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        SpaceNotAllowedError("The space is not in DOCMOST_ALLOWED_SPACES."),
+        RateLimitedError("Docmost is rate limiting requests; retry shortly."),
+        UpstreamError("Docmost returned an unexpected error."),
+    ],
+)
+@pytest.mark.parametrize("confirm_replace", [True, False])
+async def test_a_failing_loss_check_is_reported_and_writes_nothing(
+    wiki: FakeWiki,
+    accept: Asker,
+    monkeypatch: pytest.MonkeyPatch,
+    error: Exception,
+    confirm_replace: bool,
+) -> None:
+    # The page read fails but the write would succeed: never skip the check.
+    async def failing_read(page_id: str, *, format: ContentFormat) -> Page:
+        raise error
+
+    monkeypatch.setattr(wiki, "get_page", failing_read)
+    server = build_server(wiki, writer=wiki, confirm_replace=confirm_replace)
+
+    result = await _replace(server, accept)
+
+    assert result.structured_content["error"]["code"] == error.code  # type: ignore[attr-defined]
+    assert accept.asked == []
+    assert _writes(wiki) == []
+
+
+async def test_update_page_documents_the_lossy_replace_refusal(wiki: FakeWiki) -> None:
+    async with Client(build_server(wiki, writer=wiki)) as client:
+        tools = {tool.name: tool for tool in (await client.list_tools()).tools}
+        instructions = client.instructions or ""
+
+    assert "LOSSY_REPLACE" in (tools["update_page"].description or "")
+    assert "LOSSY_REPLACE" in instructions
 
 
 # --- section editing ---------------------------------------------------------------
