@@ -1,4 +1,4 @@
-"""The release-please configuration and the dependency ranges stay in step with the workspace.
+"""The release-please config, dependency ranges and README pin follow the workspace.
 
 release-please only knows the packages listed in its config, and uv does not check the
 version ranges between workspace members, so these tests catch the drift instead.
@@ -14,6 +14,7 @@ from packaging.requirements import Requirement
 
 ROOT = Path(__file__).resolve().parent.parent
 PACKAGES = sorted(path.parent for path in (ROOT / "packages").glob("*/pyproject.toml"))
+SERVER = "yugen-docmost-mcp"
 
 
 def project(package: Path) -> dict[str, Any]:
@@ -46,13 +47,17 @@ def test_each_package_is_tagged_with_its_name_and_keeps_the_lockfile_in_step(
 
     assert config["release-type"] == "python"
     assert entry["component"] == name
-    assert entry["extra-files"] == [
+    expected = [
         {
             "type": "toml",
             "path": "/uv.lock",
             "jsonpath": f"$.package[?(@.name.value=='{name}')].version",
         }
     ]
+    if name == SERVER:
+        # The README install example pins the server (see the test below).
+        expected.append({"type": "generic", "path": "/README.md"})
+    assert entry["extra-files"] == expected
     locked = tomllib.loads((ROOT / "uv.lock").read_text())["package"]
     assert [item["version"] for item in locked if item["name"] == name] == [
         project(package)["version"]
@@ -72,3 +77,13 @@ def test_workspace_dependencies_accept_the_current_version() -> None:
                     f"{requirement.name} {versions[requirement.name]}: update the range."
                 )
     assert checked, "expected yugen-docmost-mcp to depend on docmost-client"
+
+
+def test_readme_install_pin_is_the_current_server_release() -> None:
+    # release-please rewrites the versions between these markers in each server release PR.
+    version = next(project(p)["version"] for p in PACKAGES if project(p)["name"] == SERVER)
+    readme = (ROOT / "README.md").read_text()
+    assert readme.count("x-release-please-start-version") == 1
+    block = readme.split("x-release-please-start-version")[1].split("x-release-please-end")[0]
+
+    assert f'"{SERVER}@{version}"' in block
