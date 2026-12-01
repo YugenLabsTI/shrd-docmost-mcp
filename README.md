@@ -26,7 +26,7 @@ internal API the Docmost web app uses, with read-only access by default.
      "mcpServers": {
        "docmost": {
          "command": "uvx",
-         "args": ["yugen-docmost-mcp@0.1.3"],
+         "args": ["yugen-docmost-mcp@0.1.4"],
          "env": {
            "DOCMOST_BASE_URL": "https://wiki.example.com",
            "DOCMOST_EMAIL": "agent@example.com",

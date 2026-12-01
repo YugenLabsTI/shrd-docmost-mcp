@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.1.4](https://github.com/YugenLabsTI/shrd-docmost-mcp/compare/yugen-docmost-mcp-v0.1.3...yugen-docmost-mcp-v0.1.4) (2026-12-01)
+
+
+### Features
+
+* **mcp:** ask before a markdown replace that would lose content ([ccc8863](https://github.com/YugenLabsTI/shrd-docmost-mcp/commit/ccc88633fda8ed0e9cf994407d1d5332cc23d4c8))
+* **mcp:** ask before a markdown replace that would lose content ([f5c7a8c](https://github.com/YugenLabsTI/shrd-docmost-mcp/commit/f5c7a8cdb9c3fa7378b64616e2c06bb3aed7d590)), closes [#65](https://github.com/YugenLabsTI/shrd-docmost-mcp/issues/65)
+* **mcp:** list what a markdown write would lose from a page ([4c72730](https://github.com/YugenLabsTI/shrd-docmost-mcp/commit/4c72730f11fcdb4a01430d1e0f99535e13689bbc)), closes [#65](https://github.com/YugenLabsTI/shrd-docmost-mcp/issues/65)
+
+
+### Bug Fixes
+
+* **mcp:** check the page version before asking about markdown losses ([c44c6ae](https://github.com/YugenLabsTI/shrd-docmost-mcp/commit/c44c6ae57973fdcade3670686bd34f629ba64ed6)), closes [#65](https://github.com/YugenLabsTI/shrd-docmost-mcp/issues/65)
+
+
+### Documentation
+
+* **mcp:** say a lossy replace is refused unless the user is asked ([7b91c47](https://github.com/YugenLabsTI/shrd-docmost-mcp/commit/7b91c47fc7fa9f2b5b6450358f1ecfd87cc236bf)), closes [#65](https://github.com/YugenLabsTI/shrd-docmost-mcp/issues/65)
+
 ## [0.1.3](https://github.com/YugenLabsTI/shrd-docmost-mcp/compare/yugen-docmost-mcp-v0.1.2...yugen-docmost-mcp-v0.1.3) (2026-12-01)
 
 
