@@ -21,6 +21,7 @@ from docmost_client import (
     DocmostError,
     InvalidRequestError,
     PageBusyError,
+    StalePageError,
     UnsupportedVersionError,
 )
 from docmost_client.settings import DEFAULT_BUSY_WINDOW_SECONDS
@@ -531,14 +532,21 @@ def _confirmation_resolvers(
     ``check`` decides whether to ask. For a markdown replace it first reads the page as
     json, because markdown cannot keep some content (tabs, mentions, diagrams...): the
     question then lists what would be lost, and when no question can be asked the replace
-    is refused. If that read fails, the replace reports its typed error and writes nothing.
+    is refused. If that read fails, or shows the page changed since the agent read it
+    (``expected_updated_at``), the replace reports its typed error and writes nothing, so
+    the losses the user is asked about are those of the version the agent read.
     ``ask`` only produces a question when one is needed and the host can show it;
     ``decide`` turns every outcome (accept, decline, cancel, not asked) into a gate status,
     so the tool always reports a typed result instead of an aborted call.
     """
 
     async def check(
-        page_id: str, operation: str | None, content: str, format: Format, ctx: Context
+        page_id: str,
+        operation: str | None,
+        content: str,
+        format: Format,
+        expected_updated_at: datetime,
+        ctx: Context,
     ) -> ReplaceCheck:
         # Without content there is nothing to replace: the client rejects the call anyway.
         if operation != "replace" or not content:
@@ -549,6 +557,10 @@ def _confirmation_resolvers(
                 page = await reader.get_page(page_id, format="json")
             except DocmostError as exc:
                 return ReplaceCheck(status="refused", error=exc)
+            if page.updated_at != expected_updated_at:
+                return ReplaceCheck(
+                    status="refused", error=_stale(page.updated_at, expected_updated_at)
+                )
             losses = markdown_losses(page.content)
         can_ask = ctx.session.check_client_capability(_ELICITATION)
         if losses and not (confirm_replace and can_ask):
@@ -590,6 +602,16 @@ def _confirmation_resolvers(
         return ConfirmationGate(status="accepted" if confirmed else "declined", losses=state.losses)
 
     return decide
+
+
+def _stale(current: datetime, expected: datetime) -> StalePageError:
+    # Same wording as docmost-client's update_page, which checks it again at write time.
+    return StalePageError(
+        "The page changed since it was read: it was updated at "
+        f"{current.isoformat()}, not {expected.isoformat()}. "
+        "Read it again and reapply the change.",
+        current_updated_at=current,
+    )
 
 
 def _lossy_replace(losses: Sequence[str]) -> LossyReplaceError:

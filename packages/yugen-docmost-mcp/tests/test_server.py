@@ -898,6 +898,26 @@ async def test_a_lossy_replace_that_cannot_be_confirmed_is_refused(
     assert _writes(wiki) == []
 
 
+@pytest.mark.parametrize("confirm_replace", [True, False])
+async def test_a_markdown_replace_of_a_page_changed_since_it_was_read_is_stale(
+    wiki: FakeWiki, accept: Asker, confirm_replace: bool
+) -> None:
+    # The losses the user is asked about must be those of the version the agent read.
+    wiki.json_document = RICH_DOCUMENT
+    server = build_server(wiki, writer=wiki, confirm_replace=confirm_replace)
+
+    async with Client(server, elicitation_callback=accept) as client:
+        result = await client.call_tool(
+            "update_page", REPLACE | {"expected_updated_at": "2026-10-16T09:00:00Z"}
+        )
+
+    error = result.structured_content["error"]
+    assert error["code"] == "STALE_PAGE"
+    assert UPDATED_AT.isoformat() in error["message"]
+    assert accept.asked == []
+    assert _writes(wiki) == []
+
+
 async def test_callers_cannot_supply_the_confirmation(wiki: FakeWiki) -> None:
     wiki.json_document = RICH_DOCUMENT
     server = build_server(wiki, writer=wiki, confirm_replace=False)
