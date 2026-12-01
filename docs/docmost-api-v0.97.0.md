@@ -47,6 +47,8 @@ Additions to the loss matrix (section 5.4 of the base document):
 | Tabs | ✅ | ✅ (labels, panels and `data-tab-id` round-trip) | ⚠️ `#### label` + content per tab | ❌ the headings stay headings: a markdown `replace` flattens the tabs |
 | Integration cards and mentions † | ✅ | ✅ | ⚠️ text or link † | ❌ |
 
+These ❌ rows (`tabs`, `integrationCard`, `integrationMention`) are in the list `markdown_losses` uses (`packages/yugen-docmost-mcp/src/yugen_docmost_mcp/markdown_loss.py`), next to the 0.96.0 ones.
+
 The outline and section editing are unaffected: the outline lists only top-level headings, and a tabs block is a single top-level block, so tab labels are never sections and headings inside a panel are rejected as nested.
 
 ## 4. Not verified

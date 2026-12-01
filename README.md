@@ -60,7 +60,7 @@ All settings come from environment variables. Nothing is written to disk.
 | `DOCMOST_READ_ONLY` | `1` | Set to `0` to enable `create_page`, `update_page` and `edit_section`. |
 | `DOCMOST_ALLOW_COMMENTS` | `0` | Set to `1` to enable `add_comment`, independently of `DOCMOST_READ_ONLY`. |
 | `DOCMOST_ALLOW_MOVE` | `0` | Set to `1` to enable `move_page`; it also needs `DOCMOST_READ_ONLY=0`. |
-| `DOCMOST_CONFIRM_REPLACE` | `1` | Ask the user to confirm every `replace` (see below). `0` skips the question. |
+| `DOCMOST_CONFIRM_REPLACE` | `1` | Ask the user to confirm every `replace` (see below). `0` skips the question, and refuses a markdown `replace` that would lose content (`LOSSY_REPLACE`). |
 | `DOCMOST_ALLOWED_SPACES` | all the account's spaces | Comma-separated space slugs or IDs. Set but empty is an error. |
 | `DOCMOST_ALLOW_INSECURE_HTTP` | `0` | Allow `http://` base URLs (local development only). |
 | `DOCMOST_ALLOW_UNTESTED_VERSION` | `0` | Connect to a Docmost version not in the compatibility matrix. |
@@ -110,6 +110,19 @@ user through the MCP host before writing:
 - the host cannot ask (no MCP elicitation support): nothing is written
   (`CONFIRMATION_UNAVAILABLE`). Use `append`/`prepend`, or set `DOCMOST_CONFIRM_REPLACE=0`
   for that host.
+
+A `replace` with `format: markdown` first reads the page as json, because markdown
+cannot keep some content: tabs come back as plain headings, mentions as plain text,
+diagrams as static images (the ❌ rows of the [loss matrix](docs/docmost-api-v0.96.0.md#54-loss-matrix),
+listed in `yugen_docmost_mcp.markdown_loss`). When the page has such content:
+
+- with the confirmation on and a host that can ask, the question lists what would be lost
+  and recommends replacing the page with html instead; the user decides;
+- otherwise (confirmation off, or a host that cannot ask) nothing is written
+  (`LOSSY_REPLACE`, not retryable): read the page as html and replace it with html.
+
+If that read fails, the replace fails with the read's error and writes nothing. Replaces
+in html or json, and pages without such content, work as above.
 
 `append`, `prepend` and title changes never ask.
 
@@ -171,7 +184,7 @@ Failures return `is_error: true` with
 match a tool's input schema (missing, wrong type, out of range) are rejected by the MCP
 SDK before the tool runs, with an untyped error message. Codes:
 `READ_ONLY`, `COMMENTS_DISABLED`, `MOVE_DISABLED`, `AUDIT_UNAVAILABLE`, `CONFIRMATION_DECLINED`, `CONFIRMATION_UNAVAILABLE`,
-`PAGE_BUSY`, `CLOCK_SKEW`,
+`LOSSY_REPLACE`, `PAGE_BUSY`, `CLOCK_SKEW`,
 `SPACE_NOT_ALLOWED`, `STALE_PAGE`, `NOT_FOUND`, `FORBIDDEN`,
 `INVALID_INPUT`, `AUTH_FAILED`, `RATE_LIMITED`, `UPSTREAM_ERROR`,
 `UNSUPPORTED_VERSION`. Invalid configuration stops the server at startup with a message
@@ -291,7 +304,9 @@ this server's policy. Details in [SECURITY.md](SECURITY.md).
 
 - Read-only by default. Write and comment tools are not even registered unless enabled,
   and the client refuses them on its own as well.
-- A `replace` asks the user to confirm before anything is written.
+- A `replace` asks the user to confirm before anything is written. A markdown `replace`
+  that would lose content markdown cannot keep says what in the question, or is refused
+  (`LOSSY_REPLACE`) when nobody can be asked.
 - Comments are built from plain text by the client, so an agent cannot mention (and
   notify) users.
 - The space allowlist is enforced inside the client for every read and write.

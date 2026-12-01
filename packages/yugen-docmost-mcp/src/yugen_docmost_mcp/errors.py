@@ -17,6 +17,12 @@ class ConfirmationDeclinedError(DocmostError):
     code: ClassVar[str] = "CONFIRMATION_DECLINED"
 
 
+class LossyReplaceError(DocmostError):
+    """A markdown replace would lose page content and the user could not confirm it."""
+
+    code: ClassVar[str] = "LOSSY_REPLACE"
+
+
 class AuditUnavailableError(DocmostError):
     """The audit log is configured but this call could not be recorded, so it was refused."""
 
