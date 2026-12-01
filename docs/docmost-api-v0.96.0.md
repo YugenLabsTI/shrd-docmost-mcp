@@ -441,6 +441,8 @@ Legend: ✅ preserved, ⚠️ degraded, ❌ lost. "HTML write" assumes input tha
 | Subpages block, columns, page break, transclusions, base embeds † | ✅ | ✅ (if their `parseHTML` rule matches) | ❌ empty or flattened | ❌ | [subpages.ts#L34-L51](https://github.com/docmost/docmost/blob/v0.96.0/packages/editor-ext/src/lib/subpages/subpages.ts#L34-L51) |
 | Block IDs (heading/paragraph `UniqueID`) † | ✅ | ⚠️ new IDs are assigned on write (`addUniqueIdsToDoc`) when missing | ❌ | ❌ new IDs | [collaboration.util.ts#L82-L84](https://github.com/docmost/docmost/blob/v0.96.0/apps/server/src/collaboration/collaboration.util.ts#L82-L84), [#L138-L147](https://github.com/docmost/docmost/blob/v0.96.0/apps/server/src/collaboration/collaboration.util.ts#L138-L147) |
 
+Every ❌ row in the "Markdown write" column that maps to a node or mark type is listed in `packages/yugen-docmost-mcp/src/yugen_docmost_mcp/markdown_loss.py`. Its `markdown_losses` reads that list, and the MCP server uses it to warn about or refuse a markdown `replace` (`LOSSY_REPLACE`). Change the matrix and that list together.
+
 Conclusions for the client:
 - `markdown` is the best format for **reading** by agents and for **appending new prose**. It is unsafe for a **`replace` of an existing page** that contains comments, mentions, diagrams, attachments, embeds, colors, or complex tables: those are destroyed.
 - `html` read → edit → `html` write preserves almost everything (each node renders `data-*` attributes that its `parseHTML` rule reads back). Prefer it for `replace` of rich pages.
