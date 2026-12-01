@@ -60,7 +60,7 @@ All settings come from environment variables. Nothing is written to disk.
 | `DOCMOST_READ_ONLY` | `1` | Set to `0` to enable `create_page`, `update_page` and `edit_section`. |
 | `DOCMOST_ALLOW_COMMENTS` | `0` | Set to `1` to enable `add_comment`, independently of `DOCMOST_READ_ONLY`. |
 | `DOCMOST_ALLOW_MOVE` | `0` | Set to `1` to enable `move_page`; it also needs `DOCMOST_READ_ONLY=0`. |
-| `DOCMOST_CONFIRM_REPLACE` | `1` | Ask the user to confirm every `replace` (see below). `0` skips the question. |
+| `DOCMOST_CONFIRM_REPLACE` | `1` | Ask the user to confirm every `replace` (see below). `0` skips the question, and refuses a markdown `replace` that would lose content (`LOSSY_REPLACE`). |
 | `DOCMOST_ALLOWED_SPACES` | all the account's spaces | Comma-separated space slugs or IDs. Set but empty is an error. |
 | `DOCMOST_ALLOW_INSECURE_HTTP` | `0` | Allow `http://` base URLs (local development only). |
 | `DOCMOST_ALLOW_UNTESTED_VERSION` | `0` | Connect to a Docmost version not in the compatibility matrix. |

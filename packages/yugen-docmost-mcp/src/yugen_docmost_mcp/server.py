@@ -130,7 +130,7 @@ _NO_COMMENT_HINT = (
 _CONFIRM_HINT = " A `replace` asks the user to confirm first; if they decline, nothing is written."
 _LOSSY_HINT = (
     " A markdown `replace` of a page with content markdown cannot keep (see Formats) is "
-    "refused with `LOSSY_REPLACE` unless the user confirms the loss."
+    "refused with `LOSSY_REPLACE` unless the user is asked and accepts the loss."
 )
 _MOVE_HINT = (
     " To reorganize, `move_page` moves a page under another parent (or to the space root) "
@@ -981,7 +981,8 @@ def _register_write_tools(
             "the page but not add new ones (they notify people). A replace may ask the user "
             "to confirm first. A markdown replace of a page with content markdown cannot "
             "keep (tabs, mentions, diagrams, comment anchors, colors...) is refused with "
-            "LOSSY_REPLACE unless the user confirms the loss. Returns the page as stored. "
+            "LOSSY_REPLACE unless the user is asked and accepts the loss. Returns the page "
+            "as stored. "
             + _ERRORS
             + "STALE_PAGE (retryable after re-reading), CONFIRMATION_DECLINED, "
             "CONFIRMATION_UNAVAILABLE, LOSSY_REPLACE (read as html, replace with html), "

@@ -12,7 +12,7 @@ Branch: `feat/lossy-replace-guard` from `main` (649292b). Delivery: single PR wi
 - **S5 — Inherited constraints.** No AI attribution, no instance data, docs and tool descriptions updated with behavior (README error codes, `update_page` description, server instructions, loss matrix), help text matches; push, PR and merge only with explicit OK.
 
 Assumptions (agent decisions, not user requirements):
-- A1: the guard lives in the MCP server's confirmation resolver chain (like `_section_resolvers`, which reads the page before asking); `docmost-client` only gains a pure, exported helper that lists what a markdown write would lose from a page's ProseMirror JSON. `DocmostClient.update_page` keeps its current behavior for library users.
+- A1 (revised, L5): the guard lives in the MCP server's confirmation resolver chain (like `_section_resolvers`, which reads the page before asking), and the pure helper that lists what a markdown write would lose lives in the server package too (`yugen_docmost_mcp.markdown_loss`). `docmost-client` is unchanged, so `DocmostClient.update_page` keeps its behavior for library users.
 - A2: the error code follows the existing upper-case convention: `LOSSY_REPLACE`, `retryable: false`, with a message telling the agent to read the page as html and replace it with html.
 - A3: a page with no lossy content keeps today's flow and confirmation text unchanged.
 
@@ -20,8 +20,8 @@ Assumptions (agent decisions, not user requirements):
 
 | ID | Specs | Route | Status | Evidence |
 |----|-------|-------|--------|----------|
-| T1 | S2 | delegated writer (context backstop: parent session is long) | pending | |
-| T2 | S1, S3, S4, S5 | same writer, after T1 | pending | |
+| T1 | S2 | delegated writer (context backstop: parent session is long) | done | 4c72730, L4-L5 |
+| T2 | S1, S3, S4, S5 | same writer, after T1 | done | f5c7a8c, L4-L5 |
 
 T1: `docmost-client` helper (node and mark list for Docmost 0.96.0 and 0.97.0, derived from the loss matrix in `docs/docmost-api-v0.96.0.md` section 5.4 and `docs/docmost-api-v0.97.0.md` section 3), unit tests on real recorded JSON where possible, export and docs.
 T2: server resolver check + elicitation message + `LOSSY_REPLACE` error, tests through the MCP tools, README error table, tool description, server instructions.
@@ -33,3 +33,5 @@ High-risk: item 2 (a guard on a write path). Independent verifier at the feature
 - **L1 (2026-12-01, user, verbatim):** "Aborda ambos!!" (the flaky integration test, now issue #83, and #65).
 - **L2 (2026-12-01):** #65 had an open question (refuse, opt-in parameter, or confirmation). Asked with options; existing confirmation is `DOCMOST_CONFIRM_REPLACE` (default true) via MCP elicitation in `server.py` `_confirmation_resolvers`.
 - **L3 (2026-12-01, user, verbatim choice):** "Avisar en la confirmación (Recommended)". #65 and #83 labelled `status:approved` on that answer; decision comment posted on #65.
+- **L4 (2026-12-01, writer):** T1+T2 implemented with tests first. T1 RED `ImportError` then 33 passed; T2 RED 13 failed / 84 passed, GREEN 97 passed; 8 tests pinning today's behavior passed before and after. Types checked: nodes `tabs`, `columns`, `subpages`, `transclusionSource`, `transclusionReference`, `base`, `drawio`, `excalidraw`, `attachment`, `embed`, `youtube`, `video`, `integrationCard`, `pageBreak`, `status`, `mention`, `integrationMention`; marks `comment`, `textStyle` (with `color`), `highlight`, `underline`, `subscript`, `superscript` (verified in Docmost v0.97.0 editor-ext and Tiptap 3.31.3 source; none appear in the recorded fixtures). Not detected: tables (incl. merged cells, widths, cell colors), images, callouts, details, task items, block attributes; `audio` and `pdf` are not in the loss matrix. A confirmed replace reads the page as json once per elicitation round.
+- **L5 (2026-12-01, parent):** Moved the helper from `docmost-client` into the server package before committing: the server requires `docmost-client>=0.1.2`, which has no `markdown_losses`, so upgrading only the server would fail with `ImportError`, and the floor cannot require an unreleased client (`test_workspace_dependencies_accept_the_current_version`). Suite 747 passed, 28 skipped; ruff, format, pyright clean. Commits 4c72730 (helper), f5c7a8c (guard). Assess: high, review due (item 2 escalated). Independent verifier launched.
